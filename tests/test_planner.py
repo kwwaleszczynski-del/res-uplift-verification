@@ -44,6 +44,29 @@ def test_required_weeks_behave_and_recommend_the_better_method():
     assert best == "good" and need["noisy"] > need["good"]
 
 
+def test_unit_bootstrap_ranges_bracket_the_full_sample():
+    rng = np.random.default_rng(3)
+    parts = []
+    for k, sd in enumerate((0.015, 0.02, 0.025, 0.03, 0.035, 0.04)):  # units of different noise
+        parts.append(_fake_trials(rng, "m", sd, 1.65 * sd, n=40).assign(test=f"U{k}"))
+    trials = pd.concat(parts, ignore_index=True)
+    cs = planner.cells(trials)
+    boot_cells, boot_weeks = planner.unit_bootstrap(trials, n_boot=300, seed=1)
+    c = cs.merge(boot_cells, on=planner.KEYS)
+    assert ((c["fsr_p05"] <= c["fsr"] + 1e-12) & (c["fsr"] <= c["fsr_p95"] + 1e-12)).all()
+    assert c["trust_share"].between(0, 1).all()
+    w = planner.weeks_table(cs, boot_weeks)
+    row = w[np.isclose(w["delta"], 0.02) & np.isclose(w["target"], 0.8)].iloc[0]
+    assert np.isfinite(row["weeks"]) and row["weeks_p05"] <= row["weeks"] <= row["weeks_p95"]
+    assert row["weeks_p05"] <= row["weeks_median"] <= row["weeks_p95"] and 0 < row["reached_share"] <= 1
+
+
+def test_first_reaching_interpolates_log_linearly():
+    w, p = np.array([4.0, 16.0]), np.array([0.5, 1.0])
+    assert np.isclose(planner.first_reaching(w, p, 0.75), 8.0)
+    assert planner.first_reaching(w, p, 0.4) == 4.0 and planner.first_reaching(w, p, 1.1) == np.inf
+
+
 def test_untrustworthy_cells_are_skipped():
     rng = np.random.default_rng(2)
     trials = _fake_trials(rng, "biased", 0.03, 0.02, bias=0.01)  # intervals too narrow and shifted upwards

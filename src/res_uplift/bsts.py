@@ -13,10 +13,11 @@ with ``g_d`` the days since the last valid day.
 mean wind speed and temperature; PV: irradiance and ambient temperature). The regression has a spike-and-slab
 prior (George & McCulloch 1997) with a Zellner-type slab, as in Scott & Varian (2014). Priors follow the
 CausalImpact defaults (level sd guess 0.01 sd(y) with a prior weight of 32 observations and sd(y) as upper
-limit, expected model size 3, slab information weight 0.01) with one exception: CausalImpact's observation-noise prior (expected R^2 0.8,
-worth 50 observations) is tuned for noisy business series. Controls of the same site explain more than 99 % of
-the daily variance of SCADA energy, and that prior inflated the noise about five-fold (intervals five times
-wider than the data support), so a weak prior is used (expected R^2 0.9, 1 degree of freedom).
+limit, expected model size 3, slab information weight 0.01) with one exception: CausalImpact's observation-noise
+prior (expected R^2 0.8, worth 50 observations) is tuned for noisy business series. Controls of the same site
+explain more than 99 % of the daily variance of SCADA energy, and that prior inflated the noise about five-fold
+(intervals five times wider than the data support), so a weak prior is used (expected R^2 0.9, 1 degree of
+freedom).
 
 The noise variance of a day is ``s_eps^2 / w_d`` with ``w_d`` proportional to its number of valid records times
 the controls' energy level (the log of a small daily energy is noisy; this keeps calm days from driving the
@@ -35,7 +36,7 @@ Usage:
 from __future__ import annotations
 
 import numpy as np
-from scipy.linalg import cho_factor, cho_solve, cholesky_banded, cho_solve_banded, solve_banded
+from scipy.linalg import cho_factor, cho_solve, cho_solve_banded, cholesky_banded, solve_banded
 
 from res_uplift.core import Estimate, Panel, from_draws
 
@@ -98,7 +99,7 @@ def gibbs(y: np.ndarray, X: np.ndarray, observed: np.ndarray, gaps: np.ndarray, 
         xtz = Xo.T @ (wo * z)
         cache: dict[tuple, tuple] = {}
 
-        def marginal(g):
+        def marginal(g, cache=cache, xtz=xtz, s2_e=s2_e):  # bound to this sweep
             key = tuple(g)
             if key not in cache:
                 idx = np.flatnonzero(g)

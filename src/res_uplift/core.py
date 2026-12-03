@@ -118,7 +118,7 @@ class Panel:
             return np.bincount(self.inv, weights=values, minlength=len(self.days)) / self.n_day
         return np.column_stack([self.daily_mean(values[:, k]) for k in range(values.shape[1])])
 
-    def subset(self, keep: np.ndarray) -> "Panel":
+    def subset(self, keep: np.ndarray) -> Panel:
         """Panel restricted to the records in ``keep`` (e.g. sectors without wake interaction)."""
         return Panel(kind=self.kind, t_ns=self.t_ns[keep], day=self.day[keep], y=self.y[keep], X=self.X[keep],
                      Z=self.Z[keep], z_names=self.z_names, bins=self.bins[keep], own_bins=self.own_bins[keep],

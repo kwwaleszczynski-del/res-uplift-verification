@@ -274,7 +274,7 @@ def run(trials: list[dict], tech: str, data_dir, jobs: int = 1, spill: bool = Fa
 def with_zero(df: pd.DataFrame) -> pd.DataFrame:
     """Copy the zero-effect rows (kind 'none') into every effect shape so that each shape has a size-0 point."""
     parts = [df[df["kind"].ne("none")]]
-    for tech, d in df.groupby("tech"):
+    for _, d in df.groupby("tech"):
         zero = d[d["kind"].eq("none")]
         for kind in sorted(set(d["kind"]) - {"none"}):
             parts.append(zero.assign(kind=kind))

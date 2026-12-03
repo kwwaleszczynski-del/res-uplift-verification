@@ -116,8 +116,11 @@ code { font-size: 13px; }
   <p>How long after an intervention must data be collected to show an expected energy uplift? For a uniform effect every method
   here is scale-equivariant, so the chance that the lower 90 % bound ends above zero for any effect follows exactly from the
   zero-effect trials. Only windows in which the method stayed honest count: false-success rate at zero effect at most 10 % and
-  90 % coverage at least 80 %. For a partial-load upgrade (vortex generators), enter the expected <i>energy</i> gain, which is
-  smaller than the gain in partial load.</p>
+  90 % coverage at least 80 % (a lenient line for nominal 90 %). For a partial-load upgrade (vortex generators), enter the expected
+  <i>energy</i> gain, which is smaller than the gain in partial load.</p>
+  <p class="note">The answer is a point value from 72 wind and 53-57 PV trials, which are not independent: with all controls each unit
+  has one control set, and the long windows of one unit overlap. Resampling whole test units shows how much it can move: the tiles at
+  the top give the 5-95 % range of that bootstrap, and for the gradient-boosting method it often reaches "over 52 weeks".</p>
   <div class="controls">
     <label>Technology <select id="calc-tech"></select></label>
     <label>Control units <select id="calc-j"></select></label>
@@ -154,7 +157,9 @@ code { font-size: 13px; }
   <h2>Case studies on real events</h2>
   <p>Long service stops from the Kelmarsh status logs and multi-week inverter outages in the PVDAQ data. None of them was meant to raise
   output; the question is whether the unit came back as good as before. The grey band in the table is the 5-95 % range that the same
-  method produced for the same unit at random dates with no intervention (zero-effect trials) - an estimate inside it is not evidence of a change.</p>
+  method produced for the same unit at random dates with no intervention (zero-effect trials) - an estimate inside it is not evidence of a change.
+  It rests on only 7-12 such trials per unit, so it is close to their full range and only a rough reference. There is no ground truth
+  for these events: the logs say what stopped, not what was repaired.</p>
   <div class="controls">
     <label>Event <select id="case-id"></select></label>
     <label>Window <select id="case-weeks"></select></label>
@@ -263,9 +268,14 @@ function tiles() {
   const best = (tech, delta, target) => {
     const js = uniq(cells.filter(c => c.tech === tech).map(c => c.n_controls));
     if (!js.length) return "-";
-    const r = recommend(tech, js[js.length - 1], delta, target, 1);
+    const j = js[js.length - 1], r = recommend(tech, j, delta, target, 1);
     const maxW = Math.max(...r.cs.map(c => c.weeks));
-    return r.best ? `${r.need[r.best].toFixed(0)} weeks <span class="k">(${M[r.best].short})</span>` : `over ${maxW} weeks`;
+    if (!r.best) return `over ${maxW} weeks`;
+    const b = (D.weeks || []).find(x => x.tech === tech && x.n_controls === j && x.method === r.best
+      && Math.abs(x.delta - delta) < 1e-9 && Math.abs(x.target - target) < 1e-9);
+    const wk = w => w == null ? `over ${maxW}` : w.toFixed(0);  // null: not reached (infinite)
+    const range = b ? `<br><span class="k">5-95 % over resampled units: ${wk(b.weeks_p05)} to ${wk(b.weeks_p95)} weeks</span>` : "";
+    return `${r.need[r.best].toFixed(0)} weeks <span class="k">(${M[r.best].short})</span>${range}`;
   };
   document.getElementById("tiles").innerHTML = [
     ["Wind, +2 % at 80 % power", best("wind", 0.02, 0.8)],

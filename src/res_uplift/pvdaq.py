@@ -129,7 +129,7 @@ def load(years: list[int], raw_dir: Path) -> Fleet:
     poa = poa.clip(lower=0.0)
 
     power, error = [], []
-    for unit, (sid, p_col, e_col) in UNITS.items():
+    for sid, p_col, e_col in UNITS.values():
         df = systems[sid].reindex(grid)
         raw = _column(df, p_col)
         power.append((raw * kw_factor(raw, poa)).clip(lower=0.0).to_numpy())

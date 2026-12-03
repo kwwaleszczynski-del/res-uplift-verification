@@ -14,6 +14,15 @@ def test_parse_args_defaults_and_choices():
         parse_args(["teleport"])
 
 
+def test_holdout_seed_writes_separate_files():
+    from res_uplift.cli import _trials_path
+
+    p = _trials_path(parse_args(["validate", "--tech", "wind", "--seed", "2027"]), "wind")
+    # the plan, the case placebos and the dashboard read trials_*.parquet only
+    assert p.name == "holdout_wind_seed2027.parquet" and not p.name.startswith("trials_")
+    assert _trials_path(parse_args(["validate"]), "wind").name == "trials_wind.parquet"
+
+
 def test_validation_trial_end_to_end_on_synthetic_fleet(wind):
     from dataclasses import replace
     design = replace(DESIGNS["wind"], first_t0="2018-12-01", last_t0="2019-01-31", trials_per_unit=1,

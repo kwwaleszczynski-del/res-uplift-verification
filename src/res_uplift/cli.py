@@ -4,6 +4,7 @@ Usage:
     python -m res_uplift fetch-pv                  # PVDAQ daily files of the four Las Vegas systems, 2016-2018 (~50 MB)
     python -m res_uplift prepare                   # read Kelmarsh archives and PVDAQ files into cached fleets
     python -m res_uplift validate --jobs 10        # injected-effect validation, wind and PV (~10 + 15 min)
+    python -m res_uplift validate --tech wind --seed 2027 --jobs 10   # fresh draw of trials (holdout check)
     python -m res_uplift spillover --jobs 10       # wake spillover experiment (wind)
     python -m res_uplift cases                     # case studies on real events from the logs
     python -m res_uplift plan                      # test-plan tables (weeks needed per method, effect, controls)
@@ -38,6 +39,8 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--jobs", type=int, default=1, help="parallel worker processes")
     p.add_argument("--trials-per-unit", type=int, default=None, help="override the number of trials per unit")
     p.add_argument("--bsts-iter", type=int, default=1000, help="MCMC iterations of the BSTS sampler")
+    p.add_argument("--seed", type=int, default=None, help="validate: draw a fresh set of trials with this seed; the "
+                   "results go to holdout_* files and do not enter the plan, cases or dashboard")
     p.add_argument("--refresh", action="store_true", help="rebuild caches and rerun cached stages")
     p.add_argument("-v", "--verbose", action="store_true")
     return p.parse_args(argv)
@@ -61,15 +64,18 @@ def cmd_prepare(args) -> None:
 
 
 def _trials_path(args, tech: str, spill: bool = False) -> Path:
-    return args.data_dir / "validation" / (f"spillover_{tech}.parquet" if spill else f"trials_{tech}.parquet")
+    if spill:
+        return args.data_dir / "validation" / f"spillover_{tech}.parquet"
+    if args.seed is not None:
+        return args.data_dir / "validation" / f"holdout_{tech}_seed{args.seed}.parquet"
+    return args.data_dir / "validation" / f"trials_{tech}.parquet"
 
 
 def cmd_validate(args, spill: bool = False) -> None:
     from dataclasses import replace
 
     from res_uplift.data import get_fleet
-    from res_uplift.validation import (DESIGNS, draw_spill_trials, draw_trials, run, spill_summary, summarise,
-                                      with_zero)
+    from res_uplift.validation import DESIGNS, draw_spill_trials, draw_trials, run, spill_summary, summarise, with_zero
 
     for tech in (["wind"] if spill else techs(args)):
         out = _trials_path(args, tech, spill)
@@ -79,6 +85,9 @@ def cmd_validate(args, spill: bool = False) -> None:
         design = DESIGNS[tech]
         if args.trials_per_unit:
             design = replace(design, trials_per_unit=args.trials_per_unit)
+        holdout = args.seed is not None and not spill
+        if holdout:
+            design = replace(design, seed=args.seed)
         fleet = get_fleet(tech, args.data_dir)
         trials = draw_spill_trials(fleet, design, per_unit=args.trials_per_unit or 6) if spill \
             else draw_trials(fleet, design)
@@ -92,12 +101,13 @@ def cmd_validate(args, spill: bool = False) -> None:
         df.to_parquet(out)
         log.info("%d rows in %.0f min -> %s", len(df), (time.time() - t) / 60, out)
         args.results_dir.mkdir(parents=True, exist_ok=True)
+        prefix = f"holdout_seed{args.seed}_" if holdout else ""
         if spill:
             spill_summary(df).to_csv(args.results_dir / "spillover_summary.csv", index=False, float_format="%.5g")
         else:
-            summarise(with_zero(df)).to_csv(args.results_dir / f"validation_{tech}.csv", index=False,
+            summarise(with_zero(df)).to_csv(args.results_dir / f"{prefix}validation_{tech}.csv", index=False,
                                             float_format="%.5g")
-            with open(args.results_dir / f"trials_{tech}.json", "w", encoding="utf-8") as fh:
+            with open(args.results_dir / f"{prefix}trials_{tech}.json", "w", encoding="utf-8") as fh:
                 json.dump(trials, fh, indent=1)
 
 

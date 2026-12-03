@@ -205,7 +205,9 @@ def fig_cases(cases: pd.DataFrame, out: Path) -> None:
     ax.axvline(0, color=AXIS, linewidth=0.9)
     ax.set_yticks(yticks)
     ax.set_yticklabels(ylabels, fontsize=7.5, color=INK2)
-    _style(ax, "Real events: change of the unit's output after it came back (90 % intervals; grey: placebo range)",
+    n = cases["placebo_n"] if "placebo_n" in cases else pd.Series(dtype=float)
+    grey = f"grey: 5-95 % of {n.min():.0f}-{n.max():.0f} placebo trials per unit" if n.notna().any() else ""
+    _style(ax, f"Real events: change of the unit's output after it came back (90 % intervals; {grey})",
            "estimated change of energy (%)", None)
     ax.grid(axis="y", visible=False)
     ax.set_xlim(-12, 12)
@@ -288,6 +290,11 @@ def dashboard_data(results: Path, out: Path) -> None:
                                       "rmse", "cover90", "cover95", "success", "half90_median"])
     if (results / "plan_bounds.json").exists():
         data["cells"] = json.loads((results / "plan_bounds.json").read_text(encoding="utf-8"))
+    if (results / "weeks_needed.csv").exists():  # with the ranges of the bootstrap over test units
+        wk = pd.read_csv(results / "weeks_needed.csv")
+        data["weeks"] = records(wk, [c for c in ["tech", "method", "n_controls", "delta", "target", "weeks",
+                                                 "weeks_p05", "weeks_median", "weeks_p95", "reached_share"]
+                                     if c in wk.columns])
     if (results / "spillover_summary.csv").exists():
         sp = pd.read_csv(results / "spillover_summary.csv")
         data["spill"] = records(sp, ["method", "n_controls", "weeks", "added_bias", "width_ratio", "exposure", "n"])
@@ -312,6 +319,9 @@ def dashboard_data(results: Path, out: Path) -> None:
 
 
 def build(data_dir: Path, results_dir: Path, docs_dir: Path) -> None:
+    from res_uplift import facts
+
+    facts.build(data_dir, results_dir)
     img = docs_dir / "img"
     img.mkdir(parents=True, exist_ok=True)
     parts = [pd.read_csv(p) for p in sorted(results_dir.glob("validation_*.csv"))]
